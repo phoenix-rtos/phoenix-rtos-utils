@@ -1,0 +1,36 @@
+{
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.6",
+	"version": 1,
+	"components": [
+		{
+			"type": "library",
+			"bom-ref": "imx-kobs",
+			"name": "imx-kobs",
+			"version": "d6d70c364f2d7304a5685414a1237e4e2cc4a475",
+			"description": "BCH ECC encoder from NXP kobs-ng, built on Linux lib/bch.c",
+			"supplier": {
+				"name": "NXP (Freescale)",
+				"url": [
+					"https://github.com/nxp-imx/imx-kobs"
+				]
+			},
+			"licenses": [
+				{
+					"expression": "GPL-2.0-or-later AND GPL-2.0-only"
+				}
+			],
+			"purl": "pkg:github/nxp-imx/imx-kobs@d6d70c364f2d7304a5685414a1237e4e2cc4a475",
+			"evidence": {
+				"occurrences": [
+					{
+						"location": "bch.c"
+					},
+					{
+						"location": "bch.h"
+					}
+				]
+			}
+		}
+	]
+}
