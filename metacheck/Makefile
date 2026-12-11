@@ -6,5 +6,6 @@
 
 NAME := metacheck
 LOCAL_SRCS := main.c bch.c
+LOCAL_SBOM := sbom.json
 
 include $(binary.mk)

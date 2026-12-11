@@ -14,6 +14,7 @@ ifneq (, $(findstring imxrt, $(TARGET)))
   LOCAL_SRCS += imxrt/psd.c
 else ifneq (, $(findstring imx6ull, $(TARGET)))
   SRCS := $(filter-out %/psd-old.c, $(wildcard $(LOCAL_PATH)imx6ull/*.c))
+  LOCAL_SBOM := imx6ull/sbom.json
 else
 $(NAME): ; $(error $(NAME) for $(TARGET) not implemented)
 endif

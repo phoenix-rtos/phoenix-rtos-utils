@@ -13,6 +13,7 @@ LIBS := libsha256
 ifneq (, $(findstring imx6ull, $(TARGET)))
   LOCAL_CFLAGS += -DHAS_BCB
   LOCAL_SRCS += bcb.c bch.c
+  LOCAL_SBOM := sbom.json
 endif
 
 include $(binary.mk)
