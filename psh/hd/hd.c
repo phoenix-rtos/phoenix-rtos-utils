@@ -75,6 +75,7 @@ static int psh_hd(int argc, char **argv)
 	char *filename = NULL;
 	size_t len = SIZE_MAX;
 	off_t ofs = 0;
+	int ret = EXIT_SUCCESS;
 
 	for (;;) {
 		char *ptr = NULL;
@@ -146,6 +147,7 @@ static int psh_hd(int argc, char **argv)
 				}
 				else {
 					fprintf(stderr, "%s: %s\n", argv[0], strerror(errno));
+					ret = EXIT_FAILURE;
 					break;
 				}
 			}
@@ -154,6 +156,10 @@ static int psh_hd(int argc, char **argv)
 
 			ofs += (off_t)toprint;
 			len -= (size_t)toprint;
+		}
+
+		if (psh_common.sigint != 0u) {
+			ret = EXIT_FAILURE;
 		}
 
 		if (ofs != 0) {
@@ -165,7 +171,7 @@ static int psh_hd(int argc, char **argv)
 		}
 	}
 
-	return (len != 0u) ? EXIT_FAILURE : EXIT_SUCCESS;
+	return ret;
 }
 
 
