@@ -78,7 +78,9 @@ static void perfHelp(void)
 		   "  -b [bufsize exp] (default: %d -> (2 << %d) B)\n"
 		   "  -s [sleeptime] (default: %d ms)]\n"
 		   "  -j [start | stop] - just start/stop perf and exit\n"
-		   "  -p [prio]\n",
+		   "  -p [prio]\n"
+		   "  -P [ranges] - trace only these processes and their children. ranges is a\n"
+		   "     comma-separated list of PID, LO-HI, LO- (highpass) or -HI (lowpass)\n",
 			PSH_PERF_DEFAULT_TIMEOUT_MS,
 			PSH_PERF_BUFSZ_EXP,
 			PSH_PERF_BUFSZ_EXP,
@@ -86,8 +88,79 @@ static void perfHelp(void)
 }
 
 
+static int parsePid(const char **str)
+{
+	char *end;
+	unsigned long pid;
+
+	if (**str < '0' || **str > '9') {
+		return -1;
+	}
+
+	pid = strtoul(*str, &end, 10);
+	if (pid > INT_MAX) {
+		return -1;
+	}
+	*str = end;
+
+	return (int)pid;
+}
+
+
+static int parseRanges(const char *str, trace_range_t *ranges, size_t maxRanges)
+{
+	size_t n = 0;
+
+	for (;;) {
+		trace_range_t r = { .lo = 0, .hi = INT_MAX };
+
+		if (n == maxRanges) {
+			return -1;
+		}
+
+		if (*str != '-') {
+			r.lo = parsePid(&str);
+			if (r.lo < 0) {
+				return -1;
+			}
+			r.hi = r.lo;
+		}
+
+		if (*str == '-') {
+			str++;
+			if (*str == ',' || *str == '\0') {
+				if (r.hi != r.lo) {
+					/* a bare "-" */
+					return -1;
+				}
+				r.hi = INT_MAX;
+			}
+			else {
+				r.hi = parsePid(&str);
+				if (r.hi < r.lo) {
+					return -1;
+				}
+			}
+		}
+
+		ranges[n++] = r;
+
+		if (*str == '\0') {
+			return (int)n;
+		}
+		if (*str != ',') {
+			return -1;
+		}
+		str++;
+	}
+}
+
+
 static int psh_perf(int argc, char **argv)
 {
+	trace_range_t ranges[PERF_TRACE_MAX_RANGES];
+	int nranges = 0;
+
 	char *end, *modeStr = NULL, *destDir = NULL;
 
 	uint64_t timeoutMs = PSH_PERF_DEFAULT_TIMEOUT_MS;
@@ -103,7 +176,7 @@ static int psh_perf(int argc, char **argv)
 
 	int opt;
 	for (;;) {
-		opt = getopt(argc, argv, "o:m:t:b:s:p:j:h");
+		opt = getopt(argc, argv, "o:m:t:b:s:p:P:j:h");
 		if (opt == -1) {
 			break;
 		}
@@ -158,6 +231,13 @@ static int psh_perf(int argc, char **argv)
 					return -EINVAL;
 				}
 			} break;
+			case 'P':
+				nranges = parseRanges(optarg, ranges, PERF_TRACE_MAX_RANGES);
+				if (nranges < 0) {
+					log_error("bad pid list (at most %d items): %s", PERF_TRACE_MAX_RANGES, optarg);
+					return -EINVAL;
+				}
+				break;
 			case 'j':
 				if (strcmp(optarg, "start") == 0) {
 					restrictTo = perf_just_start;
@@ -190,6 +270,12 @@ static int psh_perf(int argc, char **argv)
 			if (res < 0) {
 				log_error("trace_init failed: %d", res);
 				return -EIO;
+			}
+
+			res = trace_setRanges(&ctx, ranges, (size_t)nranges);
+			if (res < 0) {
+				log_error("trace_setRanges failed: %d", res);
+				return -EINVAL;
 			}
 
 			if (restrictTo == perf_just_start) {
