@@ -80,7 +80,10 @@ static void perfHelp(void)
 		   "  -j [start | stop] - just start/stop perf and exit\n"
 		   "  -p [prio]\n"
 		   "  -P [ranges] - trace only these processes and their children. ranges is a\n"
-		   "     comma-separated list of PID, LO-HI, LO- (highpass) or -HI (lowpass)\n",
+		   "     comma-separated list of PID, LO-HI, LO- (highpass) or -HI (lowpass)\n"
+		   "  -E [groups] - record only these groups of events\n"
+		   "  -X [groups] - record all groups of events except these. groups is a\n"
+		   "     comma-separated list of irq, sched, syscall, lock, prio, ipc\n",
 			PSH_PERF_DEFAULT_TIMEOUT_MS,
 			PSH_PERF_BUFSZ_EXP,
 			PSH_PERF_BUFSZ_EXP,
@@ -156,10 +159,48 @@ static int parseRanges(const char *str, trace_range_t *ranges, size_t maxRanges)
 }
 
 
+static int parseEvents(const char *str)
+{
+	static struct {
+		const char *name;
+		unsigned int group;
+	} groups[] = {
+		{ "irq", PERF_TRACE_EVENTS_IRQ },
+		{ "sched", PERF_TRACE_EVENTS_SCHED },
+		{ "syscall", PERF_TRACE_EVENTS_SYSCALL },
+		{ "lock", PERF_TRACE_EVENTS_LOCK },
+		{ "prio", PERF_TRACE_EVENTS_PRIO },
+		{ "ipc", PERF_TRACE_EVENTS_IPC },
+	};
+	unsigned int res = 0;
+
+	for (;;) {
+		size_t i, len = strcspn(str, ",");
+
+		for (i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
+			if (strlen(groups[i].name) == len && strncmp(str, groups[i].name, len) == 0) {
+				res |= groups[i].group;
+				break;
+			}
+		}
+		if (i == sizeof(groups) / sizeof(groups[0])) {
+			return -1;
+		}
+
+		if (str[len] == '\0') {
+			return (int)res;
+		}
+		str += len + 1;
+	}
+}
+
+
 static int psh_perf(int argc, char **argv)
 {
 	trace_range_t ranges[PERF_TRACE_MAX_RANGES];
 	int nranges = 0;
+	unsigned int events = PERF_TRACE_EVENTS_ALL;
+	bool eventsSet = false;
 
 	char *end, *modeStr = NULL, *destDir = NULL;
 
@@ -176,7 +217,7 @@ static int psh_perf(int argc, char **argv)
 
 	int opt;
 	for (;;) {
-		opt = getopt(argc, argv, "o:m:t:b:s:p:P:j:h");
+		opt = getopt(argc, argv, "o:m:t:b:s:p:P:E:X:j:h");
 		if (opt == -1) {
 			break;
 		}
@@ -238,6 +279,20 @@ static int psh_perf(int argc, char **argv)
 					return -EINVAL;
 				}
 				break;
+			case 'E':
+			case 'X': {
+				int groups = parseEvents(optarg);
+				if (groups < 0) {
+					log_error("bad event group list: %s", optarg);
+					return -EINVAL;
+				}
+				if (eventsSet) {
+					log_error("-E and -X can be given only once and not together");
+					return -EINVAL;
+				}
+				events = (opt == 'E') ? (unsigned int)groups : (PERF_TRACE_EVENTS_ALL & ~(unsigned int)groups);
+				eventsSet = true;
+			} break;
 			case 'j':
 				if (strcmp(optarg, "start") == 0) {
 					restrictTo = perf_just_start;
@@ -275,6 +330,12 @@ static int psh_perf(int argc, char **argv)
 			res = trace_setRanges(&ctx, ranges, (size_t)nranges);
 			if (res < 0) {
 				log_error("trace_setRanges failed: %d", res);
+				return -EINVAL;
+			}
+
+			res = trace_setEvents(&ctx, events);
+			if (res < 0) {
+				log_error("trace_setEvents failed: %d", res);
 				return -EINVAL;
 			}
 
